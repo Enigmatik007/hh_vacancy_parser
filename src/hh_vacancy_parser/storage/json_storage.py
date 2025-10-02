@@ -7,6 +7,9 @@ import os
 from typing import Any, Dict, List, Optional
 
 from src.hh_vacancy_parser.models.vacancy import Vacancy
+from src.hh_vacancy_parser.utils.filters import (  # используем проверенную логику фильтрации
+    get_vacancies_by_salary,
+)
 
 from .abstract_storage import AbstractStorage
 
@@ -16,16 +19,16 @@ class JSONStorage(AbstractStorage):
 
     def __init__(self, filename: Optional[str] = "data/vacancies.json") -> None:
         """
-        Инициализация JSON хранилища
+        Инициализирует хранилище JSON.
 
         Args:
-            filename: Имя JSON файла для хранения данных
+            filename: Путь к JSON-файлу для хранения вакансий. По умолчанию "data/vacancies.json"
         """
         self.filename = filename
         self._ensure_directory_exists()
 
     def _ensure_directory_exists(self) -> None:
-        """Создает директорию для файла, если она не существует"""
+        """Создает директорию для файла, если она не существует."""
         if self.filename:
             directory = os.path.dirname(self.filename)
             if directory and not os.path.exists(directory):
@@ -33,10 +36,10 @@ class JSONStorage(AbstractStorage):
 
     def _read_vacancies(self) -> List[Dict[str, Any]]:
         """
-        Читает вакансии из JSON файла
+        Читает вакансии из JSON-файла.
 
         Returns:
-            List[Dict[str, Any]]: Список вакансий в виде словарей
+            Список словарей с данными вакансий
         """
         if not self.filename or not os.path.exists(self.filename):
             return []
@@ -44,7 +47,6 @@ class JSONStorage(AbstractStorage):
         try:
             with open(self.filename, "r", encoding="utf-8") as file:
                 data = json.load(file)
-                # Добавляем проверку типа
                 if isinstance(data, list):
                     return data
                 else:
@@ -54,10 +56,10 @@ class JSONStorage(AbstractStorage):
 
     def _write_vacancies(self, vacancies: List[Dict[str, Any]]) -> None:
         """
-        Записывает вакансии в JSON файл
+        Записывает вакансии в JSON-файл.
 
         Args:
-            vacancies: Список вакансий для записи
+            vacancies: Список словарей с данными вакансий для записи
         """
         if not self.filename:
             return
@@ -67,14 +69,14 @@ class JSONStorage(AbstractStorage):
 
     def _is_duplicate(self, vacancy: Vacancy, vacancies_data: List[Dict[str, Any]]) -> bool:
         """
-        Проверяет, есть ли дубликат вакансии
+        Проверяет, существует ли вакансия в хранилище.
 
         Args:
             vacancy: Вакансия для проверки
-            vacancies_data: Список существующих вакансий
+            vacancies_data: Данные вакансий из хранилища
 
         Returns:
-            bool: True если дубликат найден
+            True если вакансия уже существует, иначе False
         """
         for existing_vacancy in vacancies_data:
             if (
@@ -86,14 +88,13 @@ class JSONStorage(AbstractStorage):
 
     def add_vacancy(self, vacancy: Vacancy) -> None:
         """
-        Добавляет вакансию в JSON файл
+        Добавляет вакансию в хранилище.
 
         Args:
-            vacancy: Объект вакансии для добавления
+            vacancy: Вакансия для добавления
         """
         vacancies_data = self._read_vacancies()
 
-        # Проверяем на дубликаты
         if not self._is_duplicate(vacancy, vacancies_data):
             vacancies_data.append(vacancy.to_dict())
             self._write_vacancies(vacancies_data)
@@ -103,13 +104,13 @@ class JSONStorage(AbstractStorage):
 
     def get_vacancies(self, criteria: Optional[Dict[str, Any]] = None) -> List[Vacancy]:
         """
-        Возвращает вакансии по критериям
+        Получает вакансии из хранилища с возможностью фильтрации.
 
         Args:
-            criteria: Словарь с критериями фильтрации
+            criteria: Критерии фильтрации (ключевые слова, диапазон зарплат)
 
         Returns:
-            List[Vacancy]: Список отфильтрованных вакансий
+            Список отфильтрованных вакансий
         """
         vacancies_data = self._read_vacancies()
         vacancies = [Vacancy(**data) for data in vacancies_data]
@@ -117,38 +118,38 @@ class JSONStorage(AbstractStorage):
         if not criteria:
             return vacancies
 
-        # Простая фильтрация по ключевым словам в описании
-        filtered_vacancies = []
-        for vacancy in vacancies:
-            matches = True
-            for key, value in criteria.items():
-                if key == "keyword" and value:
-                    search_text = (
-                        f"{vacancy.title} {vacancy.description} {vacancy.requirements}".lower()
-                    )
-                    if value.lower() not in search_text:
-                        matches = False
-                        break
-                elif key == "min_salary" and value:
-                    if vacancy.salary_from < value:
-                        matches = False
-                        break
+        keyword = criteria.get("keyword")
+        salary_range = criteria.get("salary_range") or criteria.get("min_salary")
 
-            if matches:
-                filtered_vacancies.append(vacancy)
+        filtered_vacancies = vacancies
+
+        if keyword:
+            filtered = []
+            for vacancy in filtered_vacancies:
+                search_text = (
+                    f"{getattr(vacancy, 'title', '')} {getattr(vacancy, 'description', '')} {getattr(vacancy, 'requirements', '')}"
+                ).lower()
+                if keyword.lower() in search_text:
+                    filtered.append(vacancy)
+            filtered_vacancies = filtered
+
+        if salary_range:
+            try:
+                filtered_vacancies = get_vacancies_by_salary(filtered_vacancies, str(salary_range))
+            except Exception:
+                filtered_vacancies = []
 
         return filtered_vacancies
 
     def delete_vacancy(self, vacancy: Vacancy) -> None:
         """
-        Удаляет вакансию из JSON файла
+        Удаляет вакансию из хранилища.
 
         Args:
-            vacancy: Объект вакансии для удаления
+            vacancy: Вакансия для удаления
         """
         vacancies_data = self._read_vacancies()
 
-        # Ищем вакансию для удаления по URL и названию
         initial_count = len(vacancies_data)
         vacancies_data = [
             v
@@ -163,7 +164,7 @@ class JSONStorage(AbstractStorage):
             print(f"Вакансия '{vacancy.title}' не найдена в хранилище")
 
     def clear(self) -> None:
-        """Очищает JSON файл"""
+        """Очищает хранилище, удаляя файл с вакансиями."""
         if self.filename and os.path.exists(self.filename):
             os.remove(self.filename)
             print("Хранилище очищено")
