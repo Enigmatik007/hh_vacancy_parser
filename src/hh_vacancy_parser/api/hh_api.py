@@ -1,6 +1,7 @@
 """
 Класс для работы с API HeadHunter
 """
+
 import json
 from typing import Any, Dict, List, Optional
 
