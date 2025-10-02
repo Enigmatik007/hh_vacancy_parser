@@ -193,6 +193,6 @@ mypy src/
 **Evgeny Danilov**
 
 📧 Email: jkuujhx2@gmail.com
-💻 GitHub: [@your-username](https://github.com/your-username)
+💻 GitHub: [@Enigmatik007](https://github.com/Enigmatik007).
 
 ⭐ Не забудьте поставить звезду, если проект был полезен!
